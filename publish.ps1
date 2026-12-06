@@ -31,6 +31,7 @@ git push -q origin HEAD:main
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 # 4. create the release and upload the two files (uses git's saved GitHub login)
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false   # no BOM, or git rejects the request
 $cred = @("protocol=https", "host=github.com", "") | git credential fill
 $token = ($cred | Where-Object { $_ -like "password=*" }) -replace '^password=', ''
 $h = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json" }
