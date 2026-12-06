@@ -31,8 +31,10 @@ git push -q origin HEAD:main
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 # 4. create the release and upload the two files (uses git's saved GitHub login)
-$OutputEncoding = New-Object System.Text.UTF8Encoding $false   # no BOM, or git rejects the request
-$cred = @("protocol=https", "host=github.com", "") | git credential fill
+$req = Join-Path $env:TEMP "gh-cred-req.txt"
+[IO.File]::WriteAllText($req, "protocol=https`nhost=github.com`n`n")   # plain file: PowerShell 5 pipes break git's parser
+$cred = cmd /c "git credential fill < `"$req`""
+Remove-Item $req
 $token = ($cred | Where-Object { $_ -like "password=*" }) -replace '^password=', ''
 $h = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json" }
 $body = @{ tag_name = "v$code"; name = "v$name"; body = $Notes; make_latest = "true" } | ConvertTo-Json
