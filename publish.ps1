@@ -22,7 +22,8 @@ Write-Host "Building version $name ($code)..."
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 New-Item -ItemType Directory -Force release | Out-Null
 Copy-Item app\build\outputs\apk\release\app-release.apk release\CallsToWhatsApp.apk -Force
-@{ versionCode = $code; versionName = $name; notes = $Notes } | ConvertTo-Json | Set-Content release\version.json -Encoding utf8
+$json = @{ versionCode = $code; versionName = $name; notes = $Notes } | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot "release\version.json"), $json)   # no BOM: the app's JSON parser rejects it
 
 # 3. commit and push the code
 git add -A
