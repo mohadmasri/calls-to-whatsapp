@@ -6,7 +6,7 @@ def keyFile = file('C:/Users/masri/android-tools/calls-release.properties')
 if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
 
 // Bumped by publish.ps1
-def appVersion = 4
+def appVersion = 5
 
 android {
     namespace 'com.masri.calllogwa'

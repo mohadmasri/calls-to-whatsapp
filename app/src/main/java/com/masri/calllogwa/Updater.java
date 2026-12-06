@@ -23,13 +23,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Self-update from GitHub Releases. The latest release carries version.json and the APK;
- * "releases/latest/download/<file>" always points at the newest one.
+ * Self-update from GitHub Releases. Release tag "vN" = versionCode N; its asset CallsToWhatsApp.apk is the build.
  */
 public class Updater {
-    static final String BASE = "https://github.com/mohadmasri/calls-to-whatsapp/releases/latest/download/";
-    static final String VERSION_URL = BASE + "version.json";
-    static final String APK_URL = BASE + "CallsToWhatsApp.apk";
+    // The API answers right away when a release is published; the /latest/download/ links lag behind.
+    static final String LATEST_API = "https://api.github.com/repos/mohadmasri/calls-to-whatsapp/releases/latest";
+    static final String APK_NAME = "CallsToWhatsApp.apk";
 
     private static boolean running;
 
@@ -48,10 +47,18 @@ public class Updater {
         Handler ui = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             try {
-                String body = new String(get(VERSION_URL), "UTF-8").replace("﻿", "").trim();
-                JSONObject v = new JSONObject(body);
-                long latest = v.getLong("versionCode");
-                String name = v.optString("versionName", String.valueOf(latest));
+                String body = new String(get(LATEST_API), "UTF-8").replace("﻿", "").trim();
+                JSONObject rel = new JSONObject(body);
+                long latest = Long.parseLong(rel.getString("tag_name").replaceAll("[^0-9]", "")); // "v5" -> 5
+                String name = "1." + latest;
+                String apkUrl = null;
+                org.json.JSONArray assets = rel.getJSONArray("assets");
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a2 = assets.getJSONObject(i);
+                    if (APK_NAME.equals(a2.optString("name"))) apkUrl = a2.getString("browser_download_url");
+                }
+                if (apkUrl == null) throw new Exception("release has no APK");
+                final String apk = apkUrl;
                 if (latest <= currentVersion(a)) {
                     running = false;
                     if (manual) ui.post(() -> toast(a, "You have the latest version"));
@@ -63,7 +70,7 @@ public class Updater {
                     return;
                 }
                 ui.post(() -> toast(a, "Updating to version " + name + "…"));
-                install(a);
+                install(a, apk);
             } catch (Exception e) {
                 if (manual) ui.post(() -> toast(a, "Update check failed: " + e.getMessage()));
             }
@@ -83,7 +90,7 @@ public class Updater {
                 .show();
     }
 
-    private static void install(Context c) throws Exception {
+    private static void install(Context c, String apkUrl) throws Exception {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -94,7 +101,7 @@ public class Updater {
         int id = pi.createSession(p);
         PackageInstaller.Session s = pi.openSession(id);
         try {
-            HttpURLConnection conn = open(APK_URL);
+            HttpURLConnection conn = open(apkUrl);
             try (InputStream in = conn.getInputStream();
                  OutputStream out = s.openWrite("app.apk", 0, -1)) {
                 byte[] buf = new byte[65536];
@@ -124,6 +131,9 @@ public class Updater {
             c.setReadTimeout(60000);
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "CallsToWhatsApp-updater");
+            c.setRequestProperty("Accept", url.contains("api.github.com")
+                    ? "application/vnd.github+json" : "application/octet-stream");
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) {
                 url = c.getHeaderField("Location");
@@ -137,7 +147,7 @@ public class Updater {
     }
 
     private static byte[] get(String url) throws Exception {
-        HttpURLConnection c = open(url + "?t=" + System.currentTimeMillis());
+        HttpURLConnection c = open(url);
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
