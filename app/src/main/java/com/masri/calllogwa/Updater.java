@@ -48,7 +48,8 @@ public class Updater {
         Handler ui = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             try {
-                JSONObject v = new JSONObject(new String(get(VERSION_URL), "UTF-8"));
+                String body = new String(get(VERSION_URL), "UTF-8").replace("﻿", "").trim();
+                JSONObject v = new JSONObject(body);
                 long latest = v.getLong("versionCode");
                 String name = v.optString("versionName", String.valueOf(latest));
                 if (latest <= currentVersion(a)) {
